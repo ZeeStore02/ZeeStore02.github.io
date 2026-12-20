@@ -114,7 +114,7 @@
     </header>
 
     <section class="hero">
-        <video class="hero-bg-video" autoplay muted loop playsinline preload="metadata">
+        <video class="hero-bg-video" autoplay muted loop playsinline>
             <source src="mata.mp4" type="video/mp4">
             Browser Anda tidak mendukung video.
         </video>
@@ -279,7 +279,7 @@
         <div style="background:rgba(3,7,18,0.8); border:1px solid rgba(176,196,222,0.4); border-radius:10px; padding:12px;">
             <h4 style="color:#b0c4de; font-size:0.9rem; margin-bottom:4px;">🎁 Token Gratis (12 Hari)</h4>
             <p style="font-size:0.7rem; color:#b0c4de; margin-bottom:8px;">*Terbatas 1x klaim per Device ID tiap 30 hari</p>
-            <button id="claimFreeBtn" class="modal-btn" style="border-color:#b0c4de; margin: 0 auto;" onclick="klaimFree()">KLAIM TOKEN FREE</button>
+            <button class="modal-btn" style="border-color:#b0c4de; margin: 0 auto;" onclick="klaimFree()">KLAIM TOKEN FREE</button>
             <div id="freeResult" style="margin-top:8px;"></div>
         </div>
     </div>
@@ -330,22 +330,9 @@
     let currentDeviceId = "";
     let selectedImageData = null;
 
-    const deviceIdReady = (async () => {
-        const cached = localStorage.getItem("zee_device_id");
-        if (cached) {
-            currentDeviceId = cached;
-            return cached;
-        }
-        try {
-            const fp = await FingerprintJS.load();
-            const result = await fp.get();
-            currentDeviceId = result.visitorId;
-        } catch (e) {
-            currentDeviceId = "fb_" + (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2)));
-        }
-        localStorage.setItem("zee_device_id", currentDeviceId);
-        return currentDeviceId;
-    })();
+    FingerprintJS.load().then(fp => fp.get()).then(result => {
+        currentDeviceId = result.visitorId;
+    });
 
     function openModal(modalId) {
         playCyberClick('modal');
@@ -353,9 +340,6 @@
         if (modalId === 'chatModal') {
             checkSavedMemberName();
             loadMemberChats();
-        }
-        if (modalId === 'tokenModal') {
-            renderTokenHistory();
         }
         document.body.style.overflow = 'hidden';
     }
@@ -449,8 +433,8 @@
             if (data.success && data.chats.length > 0) {
                 container.innerHTML = data.chats.map(chat => {
                     const isSelf = mySavedName && chat.name === mySavedName;
-                    const imageTag = chat.image
-                        ? `<br><img src="${chat.image}" class="chat-img-preview" onclick="const w = window.open(''); w.document.write('<img src=\\'${chat.image}\\' style=\\'max-width:100%\\'>');">`
+                    const imageTag = chat.image 
+                        ? `<br><img src="${chat.image}" class="chat-img-preview" onclick="const w = window.open(''); w.document.write('<img src=\\'${chat.image}\\' style=\\'max-width:100%\\'>');">` 
                         : '';
                     return `
                         <div class="chat-bubble ${isSelf ? 'self' : ''}">
@@ -501,14 +485,25 @@
         }
     }
 
-    function saveTokenToHistory(token, expired, type = "Free/Paid") {
-        let history = JSON.parse(localStorage.getItem('zee_token_history')) || [];
-        const exists = history.some(item => item.token === token);
-        if (!exists) {
-            history.unshift({ token: token, expired: expired, type: type, date: new Date().toLocaleDateString('id-ID') });
-            if (history.length > 5) history.pop();
-            localStorage.setItem('zee_token_history', JSON.stringify(history));
+    function formatExpiredLabel(data) {
+        if (data && data.expired && data.expired !== "") {
+            return data.expired;
         }
+        const hari = (data && data.durationDays) ? data.durationDays : "?";
+        return `Belum aktif (${hari} hari - dihitung saat login di GG)`;
+    }
+
+    function saveTokenToHistory(token, expiredLabel, type = "Free/Paid") {
+        let history = JSON.parse(localStorage.getItem('zee_token_history')) || [];
+        const idx = history.findIndex(item => item.token === token);
+        const entry = { token: token, expired: expiredLabel, type: type, date: new Date().toLocaleDateString('id-ID') };
+        if (idx !== -1) {
+            history[idx] = entry;
+        } else {
+            history.unshift(entry);
+            if (history.length > 5) history.pop();
+        }
+        localStorage.setItem('zee_token_history', JSON.stringify(history));
         renderTokenHistory();
     }
 
@@ -530,7 +525,7 @@
                     <button onclick="copyToClipboard('${item.token}')" style="background:rgba(0,240,255,0.2); border:1px solid #00f0ff; color:#fff; font-size:9px; padding:2px 6px; border-radius:4px; cursor:pointer;">📋 Salin</button>
                 </div>
                 <div style="font-size:9px; color:#b0c4de; margin-top:3px;">
-                    <span>Kedaluwarsa: ${item.expired}</span>
+                    <span>Masa aktif: ${item.expired}</span>
                 </div>
             </div>
         `).join('');
@@ -607,7 +602,7 @@
                 <button onclick="bukaSaweria()" class="modal-btn" style="padding: 8px 16px; font-size: 11px; margin: 0 auto;">BAYAR SEKARANG ➔</button>
                 <hr style="border:0.5px solid rgba(0,240,255,0.3); margin:10px 0;">
                 <p style="color:#00ff66; font-size:10px; margin-bottom:4px;">3. Sudah Bayar? Klik Tombol di Bawah:</p>
-                <button id="checkTokenBtn" onclick="cekTokenOtomatis()" class="modal-btn" style="background:#00ff66; color:#000; padding:6px 12px; font-size:11px; font-weight:bold; margin: 0 auto;">CEK TOKEN SAYA</button>
+                <button onclick="cekTokenOtomatis()" class="modal-btn" style="background:#00ff66; color:#000; padding:6px 12px; font-size:11px; font-weight:bold; margin: 0 auto;">CEK TOKEN SAYA</button>
                 <div id="tokenOutput" style="margin-top:8px;"></div>
             </div>
         `;
@@ -622,46 +617,40 @@
     async function cekTokenOtomatis() {
         const nama = document.getElementById("buyerInput").value.trim();
         if (!nama) return alert("Masukkan Nama Pembeli yang kamu pakai saat bayar!");
+        if (!currentDeviceId) return alert("tunggu sebentar...");
 
-        const btn = document.getElementById("checkTokenBtn");
-        if (btn) btn.disabled = true;
-        document.getElementById("tokenOutput").innerHTML = "<p style='color:#00f0ff; font-size:11px;'>Menyiapkan ID & mengecek pembayaran...</p>";
+        document.getElementById("tokenOutput").innerHTML = "<p style='color:#00f0ff; font-size:11px;'>Mengecek pembayaran...</p>";
 
         try {
-            const deviceId = await deviceIdReady;
             const res = await fetch('https://zee-backend-black.vercel.app/api/check-token', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ buyerName: nama, deviceId: deviceId })
+                body: JSON.stringify({ buyerName: nama, deviceId: currentDeviceId })
             });
             const data = await res.json();
 
             if (data.success) {
-                saveTokenToHistory(data.token, data.expired, "Premium");
+                const expLabel = formatExpiredLabel(data);
+                saveTokenToHistory(data.token, expLabel, "Premium");
                 document.getElementById("tokenOutput").innerHTML = `
                     <p style="color:#00ff66; font-weight:bold; font-size:12px; margin:0;">Token Berhasil Ditemukan!</p>
                     <p style="font-size:13px; color:#fff; margin:4px 0;">Kode: <b style="color:#00f0ff;">${data.token}</b></p>
-                    <p style="font-size:10px; color:#b0c4de; margin:0;">Aktif s/d: ${data.expired}</p>
+                    <p style="font-size:10px; color:#b0c4de; margin:0;">Masa aktif: ${expLabel}</p>
                     <button onclick="copyToClipboard('${data.token}')" class="modal-btn" style="padding:4px 10px; font-size:10px; margin-top:6px; margin:0 auto;">📋 Salin Token</button>
                 `;
             } else {
                 document.getElementById("tokenOutput").innerHTML = `<p style="color:#ff4444; font-size:10px;">${data.message}</p>`;
             }
         } catch (e) {
-            document.getElementById("tokenOutput").innerHTML = `<p style="color:#ff4444; font-size:10px;">Gagal mengambil data token.</p>`;
-        } finally {
-            if (btn) btn.disabled = false;
+            alert("Gagal mengambil data token.");
         }
     }
 
     async function klaimFree() {
-        const btn = document.getElementById("claimFreeBtn");
-        if (btn) btn.disabled = true;
+        if (!currentDeviceId) return alert("tunggu sebentar.....");
         document.getElementById("freeResult").innerHTML = "<p style='font-size:12px; color:#00f0ff;'>Memproses klaim...</p>";
 
         try {
-            const deviceId = await deviceIdReady;
-
             const statusRes = await fetch(`${DB_BASE_URL}/settings/free_claim_status.json?t=${Date.now()}`);
             const claimStatus = await statusRes.json();
 
@@ -677,17 +666,18 @@
             const res = await fetch('https://zee-backend-black.vercel.app/api/claim-free', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ deviceId: deviceId })
+                body: JSON.stringify({ deviceId: currentDeviceId })
             });
             const data = await res.json();
 
             if (data.success) {
-                saveTokenToHistory(data.token, data.expired, "Gratis");
+                const expLabel = formatExpiredLabel(data);
+                saveTokenToHistory(data.token, expLabel, "Gratis");
                 const statusLabel = data.isAlreadyClaimed ? "<span style='color:#ffaa00;'>Token Anda Saat Ini:</span>" : "<span style='color:#00ff66;'>Klaim Sukses!</span>";
                 document.getElementById("freeResult").innerHTML = `
                     <p style="font-size:12px; font-weight:bold; margin-bottom:4px;">${statusLabel}</p>
                     <p style="font-size:13px; color:#fff; margin:2px 0;">Token: <b style="color:#00f0ff;">${data.token}</b></p>
-                    <p style="font-size:10px; color:#b0c4de; margin:0;">Aktif s/d: ${data.expired}</p>
+                    <p style="font-size:10px; color:#b0c4de; margin:0;">Masa aktif: ${expLabel}</p>
                     <button onclick="copyToClipboard('${data.token}')" class="modal-btn" style="padding:4px 10px; font-size:10px; margin-top:6px; margin:0 auto;">📋 Salin Token</button>
                     ${data.isAlreadyClaimed ? `<p style="font-size:9px; color:#ff4444; margin-top:5px;">*${data.message}</p>` : ''}
                 `;
@@ -695,9 +685,7 @@
                 document.getElementById("freeResult").innerHTML = `<p style="color:#ff4444; font-size:11px;">${data.message}</p>`;
             }
         } catch (e) {
-            document.getElementById("freeResult").innerHTML = `<p style="color:#ff4444; font-size:11px;">Gagal terhubung ke server backend.</p>`;
-        } finally {
-            if (btn) btn.disabled = false;
+            alert("Gagal terhubung ke server backend.");
         }
     }
 
