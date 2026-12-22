@@ -330,9 +330,38 @@
     let currentDeviceId = "";
     let selectedImageData = null;
 
-    FingerprintJS.load().then(fp => fp.get()).then(result => {
-        currentDeviceId = result.visitorId;
-    });
+    function getFallbackDeviceId() {
+        let savedId = localStorage.getItem('zee_device_id');
+        if (!savedId) {
+            savedId = 'dev_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
+            localStorage.setItem('zee_device_id', savedId);
+        }
+        return savedId;
+    }
+
+    async function getOrInitDeviceId() {
+        if (currentDeviceId) return currentDeviceId;
+
+        try {
+            if (typeof FingerprintJS !== 'undefined') {
+                const fp = await FingerprintJS.load();
+                const result = await fp.get();
+                if (result && result.visitorId) {
+                    currentDeviceId = result.visitorId;
+                    localStorage.setItem('zee_device_id', currentDeviceId);
+                    return currentDeviceId;
+                }
+            }
+        } catch (err) {
+            console.warn("FingerprintJS diblokir/gagal, memakai ID cadangan:", err);
+        }
+
+        currentDeviceId = getFallbackDeviceId();
+        return currentDeviceId;
+    }
+
+    // Jalankan saat halaman dibuka
+    getOrInitDeviceId();
 
     function openModal(modalId) {
         playCyberClick('modal');
@@ -617,15 +646,20 @@
     async function cekTokenOtomatis() {
         const nama = document.getElementById("buyerInput").value.trim();
         if (!nama) return alert("Masukkan Nama Pembeli yang kamu pakai saat bayar!");
-        if (!currentDeviceId) return alert("tunggu sebentar...");
 
         document.getElementById("tokenOutput").innerHTML = "<p style='color:#00f0ff; font-size:11px;'>Mengecek pembayaran...</p>";
+
+        const deviceId = await getOrInitDeviceId();
+        if (!deviceId) {
+            document.getElementById("tokenOutput").innerHTML = "<p style='color:#ff4444; font-size:10px;'>Gagal mendeteksi Device ID.</p>";
+            return;
+        }
 
         try {
             const res = await fetch('https://zee-backend-black.vercel.app/api/check-token', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ buyerName: nama, deviceId: currentDeviceId })
+                body: JSON.stringify({ buyerName: nama, deviceId: deviceId })
             });
             const data = await res.json();
 
@@ -647,8 +681,13 @@
     }
 
     async function klaimFree() {
-        if (!currentDeviceId) return alert("tunggu sebentar.....");
         document.getElementById("freeResult").innerHTML = "<p style='font-size:12px; color:#00f0ff;'>Memproses klaim...</p>";
+
+        const deviceId = await getOrInitDeviceId();
+        if (!deviceId) {
+            document.getElementById("freeResult").innerHTML = "<p style='color:#ff4444; font-size:11px;'>Gagal mendeteksi Device ID.</p>";
+            return;
+        }
 
         try {
             const statusRes = await fetch(`${DB_BASE_URL}/settings/free_claim_status.json?t=${Date.now()}`);
@@ -666,7 +705,7 @@
             const res = await fetch('https://zee-backend-black.vercel.app/api/claim-free', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ deviceId: currentDeviceId })
+                body: JSON.stringify({ deviceId: deviceId })
             });
             const data = await res.json();
 
